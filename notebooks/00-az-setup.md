@@ -1,6 +1,16 @@
+
+### Prerequisites 
+
+- An Azure subscription with a valid payment method. If you don't have an Azure subscription
+- Access to Microsoft Foundry.
+- Permission to create and manage model deployments. The Cognitive Services Contributor role lets you deploy models. For more information, see [Azure RBAC roles for AI + machine learning](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles#ai--machine-learning) 
+- An authentication method: Microsoft Entra ID (recommended) or an API key
+
+
 ### SETUP YOUR MICROSOFT FOUNDRY ENVIRONMENT VARIABLES 
 
-Run this command from the project directory to create `.env` with placeholder values. 
+Run these commands in Bash (for example, Azure Cloud Shell in Bash mode or Git Bash on Windows), from the project directory.
+First, create `.env` with placeholder values:
 
 ```bash
 cat > .env <<'EOF'
@@ -8,13 +18,16 @@ RESOURCE_GROUP="<rg-your-foundry-resourcegroup>"
 AZURE_REGION="<your-azure-region>"
 FOUNDRY_RESOURCE_NAME="<your-foundry-demo-resource>"
 PROJECT_NAME="<your-foundry-demo-resource>"
-MODEL_NAME="Microsoft-Decision-1"
+# Default is Microsoft-Decision-1.1. Change to Microsoft-Decision-1 to use the original model.
+MODEL_NAME="Microsoft-Decision-1.1"
 EOF
-
-source ./.env
 ```
 
-Edit `.env` and replace the placeholders with your own values before running the commands below.
+Edit `.env` and replace the placeholders with your own values. Then load the settings:
+
+```bash
+source ./.env
+```
 
 
 ### CREATE YOUR AZURE RESOURCE GROUP and MS FOUNDRY RESOURCE 
@@ -57,9 +70,10 @@ az cognitiveservices account show \
 
 ```
 
-### CREATE FOUNDRY MODEL DEPLOYMENT FOR MS-DECISION-1
+## CREATE FOUNDRY MODEL DEPLOYMENT FOR MICROSOFT DECISION 1.1
 
-```bash 
+
+```bash
 # model deployment microsoft-decision-1
 # Inspect the model format
 echo $MODEL_NAME
@@ -92,6 +106,39 @@ az cognitiveservices account deployment list \
   --output table
 
 
+# # model deployment microsoft-decision-1
+# # Inspect the model format
+# echo $MODEL_NAME
+
+# MODEL_INFO=$(az cognitiveservices account list-models \
+#   --name "$FOUNDRY_RESOURCE_NAME" \
+#   --resource-group "$RESOURCE_GROUP" \
+#   | jq --arg MODEL "$MODEL_NAME" '.[] | select(.name == $MODEL)')
+
+# echo "$MODEL_INFO"
+
+# # Deploy the model.
+# az cognitiveservices account deployment create \
+#   --resource-group "$RESOURCE_GROUP" \
+#   --name "$FOUNDRY_RESOURCE_NAME" \
+#   --deployment-name "ms-decision-1" \
+#   --model-format "Microsoft" \
+#   --model-name "$MODEL_NAME" \
+#   --model-version "1" \
+#   --sku-name "GlobalStandard" \
+#   --sku-capacity 50
+
+
+# # confirm model deployment
+
+# az cognitiveservices account deployment list \
+#   --resource-group "$RESOURCE_GROUP" \
+#   --name "$FOUNDRY_RESOURCE_NAME" \
+#   --query "[].{Deployment:name, Model:properties.model.name, Version:properties.model.version, Format:properties.model.format, SKU:sku.name, Capacity:sku.capacity, State:properties.provisioningState}" \
+#   --output table
+
+# UPDATE ENVIRONMENT VARIABLES
+
 ```
 
 
@@ -99,54 +146,54 @@ az cognitiveservices account deployment list \
 
 - Retrieve Azure Endpoint and Deployment Name and store as variables
 
+
 ```bash
-# Retrieve values from Azure
-AZURE_ENDPOINT=$(az cognitiveservices account show \
+# Load existing environment variables
+source ./.env
+
+# Retrieve Azure endpoint and validate deployment
+if AZURE_ENDPOINT=$(az cognitiveservices account show \
   --name "$FOUNDRY_RESOURCE_NAME" \
   --resource-group "$RESOURCE_GROUP" \
-  --query "properties.endpoint" -o tsv) || exit 1
+  --query "properties.endpoint" -o tsv) &&
+  [[ -n "$AZURE_ENDPOINT" ]] &&
+  az cognitiveservices account deployment show \
+    --name "$FOUNDRY_RESOURCE_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --deployment-name "$DEPLOYMENT_NAME" \
+    --query "name" -o tsv >/dev/null; then
 
-DEPLOYMENT_NAME=$(az cognitiveservices account deployment list \
-  --name "$FOUNDRY_RESOURCE_NAME" \
-  --resource-group "$RESOURCE_GROUP" \
-  --query "[?properties.model.name=='Microsoft-Decision-1'].name" \
-  -o tsv) || exit 1
+  # Update endpoint in .env
+  sed -i '/^AZURE_ENDPOINT=/d' .env &&
+  printf '\nAZURE_ENDPOINT="%s"\n' "$AZURE_ENDPOINT" >> .env &&
+  source ./.env &&
+  grep -E '^(MODEL_NAME|AZURE_ENDPOINT|DEPLOYMENT_NAME)=' .env
 
-# Validate results
-if [[ -z "$AZURE_ENDPOINT" || -z "$DEPLOYMENT_NAME" || "$DEPLOYMENT_NAME" == *$'\n'* ]]; then
-  echo "Error: Missing endpoint or multiple matching deployments."
 else
-  # Remove existing entries (if any)
-  sed -i '/^AZURE_ENDPOINT=/d; /^DEPLOYMENT_NAME=/d' .env
-
-  # Append new entries
-  printf '\nAZURE_ENDPOINT="%s"\nDEPLOYMENT_NAME="%s"\n' \
-    "$AZURE_ENDPOINT" "$DEPLOYMENT_NAME" >> .env
-
-  # Verify
-  grep -E '^(AZURE_ENDPOINT|DEPLOYMENT_NAME)=' .env
+  echo "Error: Failed to retrieve endpoint or validate deployment."
 fi
 
-source ./.env
 ```
 
 - AZURE_ENTRA_TOKEN
 Note :  Microsoft Entra access tokens are short-lived (typically around 60–90 minutes). You'll need to regenerate the token after it expires. 
 
 ```bash
-# Retrieve Microsoft Entra token
-AZURE_ENTRA_TOKEN=$(az account get-access-token \
-  --resource https://cognitiveservices.azure.com \
-  --query accessToken \
-  -o tsv) || exit 1
+(
+  AZURE_ENTRA_TOKEN=$(az account get-access-token \
+    --resource https://cognitiveservices.azure.com \
+    --query accessToken \
+    -o tsv) || exit 1
 
-# Add or update token in .env
-if [[ -n "$AZURE_ENTRA_TOKEN" ]]; then
-  sed -i '/^AZURE_ENTRA_TOKEN=/d' .env
+  if [[ -z "$AZURE_ENTRA_TOKEN" ]]; then
+    echo "Error: Azure CLI returned no token. Check your Azure CLI sign-in." >&2
+    exit 1
+  fi
+
+  # Save the token without printing it.
+  sed -i '/^AZURE_ENTRA_TOKEN=/d' .env || exit 1
   printf 'AZURE_ENTRA_TOKEN="%s"\n' "$AZURE_ENTRA_TOKEN" >> .env
-fi
-
-source ./.env
+) && source ./.env
 ```
 
 
@@ -294,41 +341,33 @@ az cognitiveservices account deployment list \
 
 
 ```bash
+(
+  # Find the GPT-6 Luna and Sol deployments.
+  DEPLOYMENT_NAME_luna=$(az cognitiveservices account deployment list \
+    --name "$FOUNDRY_RESOURCE_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --query "[?properties.model.name=='gpt-6-luna'].name" \
+    -o tsv) || exit 1
 
-# Find GPT-6 Luna deployment
-DEPLOYMENT_NAME_luna=$(az cognitiveservices account deployment list \
-  --name "$FOUNDRY_RESOURCE_NAME" \
-  --resource-group "$RESOURCE_GROUP" \
-  --query "[?properties.model.name=='gpt-6-luna'].name" \
-  -o tsv) || exit 1
+  DEPLOYMENT_NAME_sol=$(az cognitiveservices account deployment list \
+    --name "$FOUNDRY_RESOURCE_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --query "[?properties.model.name=='gpt-6-sol'].name" \
+    -o tsv) || exit 1
 
-# Find GPT-6 Sol deployment
-DEPLOYMENT_NAME_sol=$(az cognitiveservices account deployment list \
-  --name "$FOUNDRY_RESOURCE_NAME" \
-  --resource-group "$RESOURCE_GROUP" \
-  --query "[?properties.model.name=='gpt-6-sol'].name" \
-  -o tsv) || exit 1
+  if [[ -z "$DEPLOYMENT_NAME_luna" || -z "$DEPLOYMENT_NAME_sol" ||
+        "$DEPLOYMENT_NAME_luna" == *$'\n'* ||
+        "$DEPLOYMENT_NAME_sol" == *$'\n'* ]]; then
+    echo "Error: Expected exactly one deployment each for GPT-6 Luna and GPT-6 Sol." >&2
+    exit 1
+  fi
 
-# Validate results
-if [[ -z "$DEPLOYMENT_NAME_luna" || -z "$DEPLOYMENT_NAME_sol" ||
-      "$DEPLOYMENT_NAME_luna" == *$'\n'* ||
-      "$DEPLOYMENT_NAME_sol" == *$'\n'* ]]; then
-  echo "Error: Missing or multiple matching deployments."
-  exit 1
-fi
-
-# Remove existing entries
-sed -i '/^DEPLOYMENT_NAME_luna=/d; /^DEPLOYMENT_NAME_sol=/d' .env
-
-# Append updated entries
-printf '\nDEPLOYMENT_NAME_luna="%s"\nDEPLOYMENT_NAME_sol="%s"\n' \
-  "$DEPLOYMENT_NAME_luna" "$DEPLOYMENT_NAME_sol" >> .env
-
-# Verify
-grep -E '^(DEPLOYMENT_NAME_luna|DEPLOYMENT_NAME_sol)=' .env
-
-source ./.env
-
+  # Replace the saved values, then print them for verification.
+  sed -i '/^DEPLOYMENT_NAME_luna=/d; /^DEPLOYMENT_NAME_sol=/d' .env || exit 1
+  printf '\nDEPLOYMENT_NAME_luna="%s"\nDEPLOYMENT_NAME_sol="%s"\n' \
+    "$DEPLOYMENT_NAME_luna" "$DEPLOYMENT_NAME_sol" >> .env || exit 1
+  grep -E '^(DEPLOYMENT_NAME_luna|DEPLOYMENT_NAME_sol)=' .env
+) && source ./.env
 ```
 
 

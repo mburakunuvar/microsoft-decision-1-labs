@@ -1,9 +1,16 @@
 
 # Microsoft-Decision-1 
 
-<p align="center"><img src="https://commandline.microsoft.com/wp-content/uploads/2026/10/introducing-microsoft-decision-1-our-model-for-fast-decision-making-hero.png" alt="Microsoft Decision 1" width="50%"></p>
+<p align="center"><img src="https://commandline.microsoft.com/wp-content/uploads/2026/10/introducing-microsoft-decision-1-our-model-for-fast-decision-making-hero.png" alt="Microsoft Decision 1" width="50%" style="box-sizing:border-box;border-right:5px solid #d0d7de;"><img src="https://commandline.microsoft.com/wp-content/uploads/2026/11/microsoft-decision-1-1-is-now-generally-available-for-fast-low-cost-decision-making-hero-2.png" alt="Microsoft Decision 1.1" width="50%"></p>
 
-[Microsoft-Decision-1](https://ai.azure.com/catalog/models/Microsoft-Decision-1) is a decision-scoring model: given a situation and a question with a fixed set of answer options, it returns a calibrated probability for each option instead of generated text. It is built on Alibaba's open-weight Qwen3.5-9B and post-trained by Microsoft.  
+[Microsoft-Decision-1](https://ai.azure.com/catalog/models/Microsoft-Decision-1) is Microsoft's first decision-scoring model post-trained on Alibaba's open-weight Qwen3.5-9B. 
+
+It's followed by [Microsoft-Decision-1.1](https://commandline.microsoft.com/microsoft-decision-model-ga) that is built on Googles's open-weight Gemma 4 26B-A4B. In the roadmap there're also plans to rebase on other models, including MAI and OpenAI. [Microsoft-Decision-1](https://ai.azure.com/catalog/models/Microsoft-Decision-1) and 
+[Microsoft-Decision-1.1](https://ai.azure.com/catalog/models/Microsoft-Decision-1.1) are both available through Foundry. 
+ 
+
+Unlike a generative large language model (LLM), Microsoft-Decision models don't generate a free-form response or written rationale. It makes a focused judgment about text, JSON, or images and returns a typed, numerical decision. This approach is useful when your application needs a predictable response shape and probabilities that it can threshold or rank. 
+
 
 ### Key model capabilities
 - **Calibrated decision scoring:** Returns a calibrated probability score for every supplied answer option.
